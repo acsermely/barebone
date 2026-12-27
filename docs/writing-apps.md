@@ -117,13 +117,13 @@ It prints `file:line:column severity rule message` and exits with an error if an
 
 ## Building with a coding agent
 
-A coding agent (Claude Code, Codex, Cursor and others) can build a website for you from the `barebone-app` Agent Skill, which holds this guide, the bridge reference and the design system, and a linter. Install it into Claude Code with:
+A coding agent (Claude Code, Codex, Cursor and others) can build a website for you from the `barebone-app` Agent Skill: this guide, the bridge reference, the design system and a linter. Add it to your agent, then ask for the app you want:
 
 ```sh
-mkdir -p ~/.claude/skills && curl -fsSL https://barebone.dev/skill/barebone-app.tar.gz | tar xz -C ~/.claude/skills
+npx skills add barebone.dev
 ```
 
-Other agents can read the same files from `https://barebone.dev/skill/barebone-app/`. The index for agents is `https://barebone.dev/llms.txt`. The skill is built from this repository by `scripts/build-app-skill.ts`.
+Without Node, tell the agent to read `barebone.dev/llms.txt`. It leads to the same files at `https://barebone.dev/skill/barebone-app/`, with nothing to install. The skill is built from this repository by `scripts/build-app-skill.ts`.
 
 ## Capabilities
 

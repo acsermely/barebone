@@ -7,6 +7,8 @@ description: Build or change a web app or website meant to run in Barebone, the 
 
 `<skill>` is the folder that holds this SKILL.md.
 
+**Reading this on the web?** Nothing needs installing. Every path here is relative to `https://barebone.dev/skill/barebone-app/`: fetch a reference when you need it. For steps (b) and (g), download `scripts/add-runtime.mjs` and `scripts/lint.mjs` to a temporary folder and run them there; each works as a single file and fetches the rest itself.
+
 Barebone is a stock-Android HOME launcher (also for Linux and Mac) that runs web apps as first-class apps. A website is installed from its address: host it on `https` and anyone with Barebone installs it from the link. The launcher holds the OS permissions and a site gets each capability after consent; camera, microphone and location are plain browser APIs.
 
 ## Workflow

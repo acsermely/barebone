@@ -2,7 +2,8 @@
 // Lints every text file under appDir with the same rules the launcher runs on the device.
 // Prints "path:line:col severity ID message", then a count line. Exit 1 if any error, else 0.
 // Also bundled as scripts/lint.mjs in the generated barebone-app skill (scripts/build-app-skill.ts). There the
-// bridge catalog sits at ../references/bridge-catalog.json, next to the script, so that path is tried first.
+// bridge catalog sits at ../references/bridge-catalog.json, next to the script, so that path is tried first. An agent
+// may also download lint.mjs alone; then the catalog comes from the site.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,7 +47,20 @@ const catalogPaths = [
   join(here, "../../android/app/src/main/assets/agent/bridge-catalog.json"),
 ];
 const catalogPath = catalogPaths.find((p) => existsSync(p));
-const catalog = catalogPath ? JSON.parse(readFileSync(catalogPath, "utf8")) : undefined;
+let catalog;
+if (catalogPath) catalog = JSON.parse(readFileSync(catalogPath, "utf8"));
+else {
+  const base = process.env.BAREBONE_SKILL_URL ?? "https://barebone.dev/skill/barebone-app";
+  try {
+    const res = await fetch(`${base}/references/bridge-catalog.json`);
+    if (!res.ok) throw new Error(`${res.url} answered ${res.status}`);
+    catalog = await res.json();
+  } catch (e) {
+    // Without the catalog the capability rules would pass anything, so stop instead of reporting a clean run.
+    console.error(`could not load the bridge catalog: ${e.message}`);
+    process.exit(2);
+  }
+}
 const diags = run({ files, profile, catalog });
 const errors = diags.filter((d) => d.severity === "error").length;
 const warns = diags.filter((d) => d.severity === "warn").length;

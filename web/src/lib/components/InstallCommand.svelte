@@ -1,17 +1,19 @@
 <script lang="ts">
 	import { installCommand } from '$lib/install';
 
+	let { command = installCommand }: { command?: string } = $props();
+
 	let copied = $state(false);
 
 	async function copy() {
-		await navigator.clipboard.writeText(installCommand);
+		await navigator.clipboard.writeText(command);
 		copied = true;
 		setTimeout(() => (copied = false), 2000);
 	}
 </script>
 
 <div class="flex w-fit max-w-full items-center gap-1 rounded-box border border-line bg-base-200 p-1 pl-4">
-	<code class="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] py-2 font-mono text-sm whitespace-nowrap">{installCommand}</code>
+	<code class="min-w-0 flex-1 overflow-x-auto py-2 font-mono text-sm whitespace-nowrap [scrollbar-width:none]">{command}</code>
 	<button type="button" class="btn btn-square min-h-11 min-w-11 shrink-0 btn-ghost" aria-label="Copy the command" title="Copy" onclick={copy}>
 		<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			{#if copied}

@@ -15,6 +15,14 @@
   Content-Type: application/gzip
   Cache-Control: no-cache
 
+# The index `npx skills add barebone.dev` reads, and its archive. The index holds the archive's digest, so neither may be stale.
+/.well-known/agent-skills/*
+  Cache-Control: no-cache
+  Access-Control-Allow-Origin: *
+
+/.well-known/agent-skills/barebone-app.tar.gz
+  Content-Type: application/gzip
+
 /llms.txt
   Content-Type: text/plain; charset=utf-8
   Cache-Control: no-cache

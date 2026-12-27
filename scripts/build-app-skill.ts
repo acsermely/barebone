@@ -9,9 +9,11 @@
 // Every rewrite below is asserted: if a source changes so that a rule no longer matches, the build fails rather than
 // shipping the old wording.
 //
-//   bun scripts/build-app-skill.ts      writes web/static/skill/barebone-app/ and web/static/skill/barebone-app.tar.gz
+//   bun scripts/build-app-skill.ts      writes web/static/skill/barebone-app/, web/static/skill/barebone-app.tar.gz and
+//                                       web/static/.well-known/agent-skills/ (what `npx skills add barebone.dev` reads)
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeWebRuntime } from "./web-runtime.ts";
@@ -256,6 +258,8 @@ export async function buildAppSkill(outDir: string): Promise<void> {
   writeFileSync(bridgeIndex, readFileSync(bridgeIndex, "utf8") + platformsSection(JSON.parse(readFileSync(catalogSrc, "utf8")) as Catalog));
 
   writeWebRuntime(join(outDir, "runtime/v1"));
+  // What add-runtime.mjs downloads when it runs without the skill folder around it.
+  writeFileSync(join(outDir, "runtime/files.json"), JSON.stringify(walk(join(outDir, "runtime/v1"))));
 
   mkdirSync(join(outDir, "scripts"), { recursive: true });
   copyFileSync(join(skillSrc, "scripts/add-runtime.mjs"), join(outDir, "scripts/add-runtime.mjs"));
@@ -267,15 +271,48 @@ export async function buildAppSkill(outDir: string): Promise<void> {
   writeFileSync(join(outDir, "scripts/lint.mjs"), `#!/usr/bin/env node\n${lint}`);
 }
 
+function tar(tarball: string, args: string[]): void {
+  rmSync(tarball, { force: true });
+  // COPYFILE_DISABLE: without it macOS tar adds a "._" file for each file that has extended attributes.
+  const r = spawnSync("tar", ["-czf", tarball, ...args], { encoding: "utf8", env: { ...process.env, COPYFILE_DISABLE: "1" } });
+  if (r.status !== 0) throw new Error(`tar failed: ${r.stderr}`);
+}
+
+/**
+ * The index that skill installers look for on a domain (`npx skills add barebone.dev`), and the archive it names:
+ * https://github.com/cloudflare/agent-skills-discovery-rfc, version 0.2.0. The archive has SKILL.md at its root, as that
+ * spec asks, unlike barebone-app.tar.gz, which has the folder.
+ */
+export function writeSkillIndex(skillDir: string, outDir: string): void {
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+  const archive = join(outDir, "barebone-app.tar.gz");
+  tar(archive, ["-C", skillDir, ...readdirSync(skillDir).sort()]);
+  const description = readFileSync(join(skillDir, "SKILL.md"), "utf8").match(/^description: (.+)$/m)?.[1];
+  if (!description || description.length > 1024) throw new Error("SKILL.md needs a description of at most 1024 characters");
+  const index = {
+    $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+    skills: [
+      {
+        name: "barebone-app",
+        type: "archive",
+        description,
+        url: "/.well-known/agent-skills/barebone-app.tar.gz",
+        digest: `sha256:${createHash("sha256").update(readFileSync(archive)).digest("hex")}`,
+      },
+    ],
+  };
+  writeFileSync(join(outDir, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
+}
+
 // `bun scripts/build-app-skill.ts` writes web/static/skill/barebone-app/ and the tarball beside it.
 if (import.meta.main) {
   const skillDir = join(root, "web/static/skill");
   const outDir = join(skillDir, "barebone-app");
   await buildAppSkill(outDir);
   const tarball = join(skillDir, "barebone-app.tar.gz");
-  rmSync(tarball, { force: true });
-  // Plain tar with a top-level barebone-app/ folder, so `tar xz -C ~/.claude/skills` installs it.
-  const tar = spawnSync("tar", ["-czf", tarball, "-C", skillDir, "barebone-app"], { encoding: "utf8" });
-  if (tar.status !== 0) throw new Error(`tar failed: ${tar.stderr}`);
+  // With the barebone-app/ folder at the top, for unpacking into a skills folder by hand.
+  tar(tarball, ["-C", skillDir, "barebone-app"]);
+  writeSkillIndex(outDir, join(root, "web/static/.well-known/agent-skills"));
   console.log(`wrote ${relative(root, outDir)} and ${relative(root, tarball)}`);
 }

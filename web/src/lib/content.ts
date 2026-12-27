@@ -4,8 +4,8 @@ const version = '0.3.8';
 
 export const site = {
 	title: 'Barebone',
-	tagline: 'The web, gone native.',
-	description: 'Web apps with native powers. Build them even on your phone, share them with a link, and use them everywhere. The apps are secure and only touch what you allow.',
+	tagline: 'Skip the store. Ship a link.',
+	description: 'Add a few lines to your web manifest, and your site can use files, contacts, alarms and Bluetooth on Android, Mac and Linux.',
 	version,
 	android: 'Android 11+',
 	// Cloudflare keeps a copy of each address for hours; the version makes a new release a new address.
@@ -30,12 +30,18 @@ export const capabilities = [
 	{ title: 'Camera & mic', note: 'Photos, video, voice' },
 	{ title: 'Location', note: 'Where you are' },
 	{ title: 'NFC / BT / USB', note: 'Tags, devices, accessories' },
-	{ title: 'Notifications', note: 'Shown by Android' },
-	{ title: 'Background', note: 'Runs on triggers you allow' },
-	{ title: 'Secure keys', note: 'Kept in the phone’s hardware' }
+	{ title: 'Notifications', note: 'With buttons, from the system' },
+	{ title: 'Background', note: 'On triggers, on Android' },
+	{ title: 'Secure keys', note: 'Kept by the system’s key store' }
 ];
 
 export const tryApps = [
+	{
+		id: 'calendar',
+		name: 'Calendar',
+		line: 'Your own calendar: see, add and change events.',
+		installHref: 'https://barebone.dev/i#src=https%3A%2F%2Fcalendar.app.acsermely.hu%2F'
+	},
 	{
 		id: 'localchat',
 		name: 'localchat',

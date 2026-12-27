@@ -4,15 +4,9 @@
 
 ## Building with a coding agent
 
-Install the `barebone-app` Agent Skill, then ask the agent to build or change a Barebone website. The skill holds the manifest format, the bridge reference, the runtime and the design system, and a linter, so it works without this repository.
+Asked to build or change a Barebone app? Read [SKILL.md](https://barebone.dev/skill/barebone-app/SKILL.md) and follow its workflow. Nothing needs installing: it links the manifest format, the bridge reference, the runtime, the design system and a linter, all served here as plain files. Its paths are relative to its own address.
 
-Claude Code:
-
-```sh
-mkdir -p ~/.claude/skills && curl -fsSL https://barebone.dev/skill/barebone-app.tar.gz | tar xz -C ~/.claude/skills
-```
-
-Other agents (Codex, Cursor and so on): extract the tarball into the agent's skills folder, or read the files directly.
+To keep it as an Agent Skill for later sessions, only if the user wants that: `npx skills add barebone.dev`.
 
 ## Skill
 

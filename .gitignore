@@ -34,5 +34,6 @@ web/static/apps/
 web/static/_barebone/
 # The coding-agent skill the web build writes (scripts/build-app-skill.ts): generated, never committed.
 web/static/skill/
+web/static/.well-known/agent-skills/
 # Local working notes and plans, not part of the repo.
 todo/

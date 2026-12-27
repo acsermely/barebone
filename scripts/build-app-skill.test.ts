@@ -6,8 +6,9 @@ import { cpSync, mkdirSync, mkdtempSync, existsSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, posix, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { buildAppSkill } from "./build-app-skill.ts";
+import { buildAppSkill, writeSkillIndex } from "./build-app-skill.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const node = Bun.which("node");
@@ -108,6 +109,23 @@ describe("llms.txt", () => {
   });
 });
 
+describe("the skill index for installers", () => {
+  test("names one archive that matches its digest and has SKILL.md at the root", () => {
+    const dir = join(temp, "agent-skills");
+    writeSkillIndex(out, dir);
+    const index = JSON.parse(readFileSync(join(dir, "index.json"), "utf8"));
+    expect(index.$schema).toBe("https://schemas.agentskills.io/discovery/0.2.0/schema.json");
+    expect(index.skills.length).toBe(1);
+    const [skill] = index.skills;
+    expect(skill.url).toBe("/.well-known/agent-skills/barebone-app.tar.gz");
+    const archive = join(dir, "barebone-app.tar.gz");
+    expect(skill.digest).toBe(`sha256:${createHash("sha256").update(readFileSync(archive)).digest("hex")}`);
+    const names = spawnSync("tar", ["-tzf", archive], { encoding: "utf8" }).stdout.trim().split("\n").filter((n) => !n.endsWith("/"));
+    expect(names.sort()).toEqual(walk(out).sort());
+    expect(names).toContain("SKILL.md");
+  });
+});
+
 describe("the node scripts", () => {
   test("add-runtime.mjs copies the runtime into a site, and lint passes on samples/files", () => {
     const site = join(temp, "files-site");
@@ -119,6 +137,42 @@ describe("the node scripts", () => {
     const lint = spawnSync(runner, [join(out, "scripts/lint.mjs"), site], { encoding: "utf8" });
     expect(lint.stdout + lint.stderr).toContain("errors");
     expect(lint.status).toBe(0);
+  });
+
+  test("both scripts work as single downloaded files, and fail when the site cannot be reached", async () => {
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        const file = Bun.file(join(out, new URL(req.url).pathname));
+        return (await file.exists()) ? new Response(file) : new Response("", { status: 404 });
+      },
+    });
+    const alone = join(temp, "alone");
+    const site = join(temp, "alone-site");
+    mkdirSync(alone, { recursive: true });
+    for (const s of ["add-runtime.mjs", "lint.mjs"]) cpSync(join(out, "scripts", s), join(alone, s));
+    cpSync(join(root, "samples/files"), site, { recursive: true });
+    // Not spawnSync: it would block the server above.
+    const go = async (script: string, url: string) => {
+      const p = Bun.spawn([runner, join(alone, script), site], { env: { ...process.env, BAREBONE_SKILL_URL: url }, stdout: "pipe", stderr: "pipe" });
+      return { text: (await new Response(p.stdout).text()) + (await new Response(p.stderr).text()), code: await p.exited };
+    };
+    const url = `http://127.0.0.1:${server.port}`;
+    try {
+      for (const s of ["add-runtime.mjs", "lint.mjs"]) expect((await go(s, `${url}/missing`)).code).not.toBe(0);
+      expect(existsSync(join(site, "_barebone/v1"))).toBe(false);
+      expect((await go("add-runtime.mjs", url)).code).toBe(0);
+      expect(walk(join(site, "_barebone/v1")).sort()).toEqual(walk(join(out, "runtime/v1")).sort());
+      expect((await go("lint.mjs", url)).code).toBe(0);
+      const manifestPath = join(site, "manifest.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      manifest.barebone = { capabilities: [{ id: "made.up.capability", reason: "This capability does not exist anywhere" }] };
+      writeFileSync(manifestPath, JSON.stringify(manifest));
+      expect((await go("lint.mjs", url)).code).toBe(1);
+    } finally {
+      server.stop(true);
+    }
   });
 
   test("add-runtime.mjs exits 1 when the folder is missing", () => {
