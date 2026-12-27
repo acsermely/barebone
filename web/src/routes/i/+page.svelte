@@ -164,6 +164,16 @@
 	});
 </script>
 
+<!-- The hint is only for an app that declares capabilities a browser may not have: any other site is the same there. -->
+{#snippet openInBrowser(style: string)}
+	<div class="flex flex-col items-start gap-2">
+		<a class="btn btn-lg {style}" href={base} rel="external">Open in browser</a>
+		{#if device === 'ios' ? missing.length > 0 : preview?.capabilities.length}
+			<p class="pl-2 text-xs font-medium text-red-500"><span aria-hidden="true">⚠&#xFE0E;</span> Limited capabilities</p>
+		{/if}
+	</div>
+{/snippet}
+
 <svelte:head>
 	<title>Open in Barebone · {site.title}</title>
 	<meta name="robots" content="noindex" />
@@ -214,13 +224,16 @@
 			</div>
 		{/if}
 
-		<!-- Install where Barebone runs, the browser where it does not. iPhone has no install to offer: its button comes
-		after the steps. -->
+		<!-- Install where Barebone runs, and everywhere the plain site for who only wants to use it. iPhone has no install
+		to offer here: that button comes after the steps. -->
 		{#if device === 'windows'}
-			<a class="btn btn-primary btn-lg mt-10 font-semibold" href={base} rel="external">Open in browser</a>
-		{:else if device !== 'ios'}
-			<div class="mt-10 flex flex-wrap items-center gap-3" aria-live="polite">
+			<div class="mt-10 flex">{@render openInBrowser('btn-primary font-semibold')}</div>
+		{:else if device === 'ios'}
+			<div class="mt-10 flex">{@render openInBrowser('border-line-strong btn-secondary font-medium')}</div>
+		{:else}
+			<div class="mt-10 flex flex-wrap items-start gap-3" aria-live="polite">
 				<a class="btn btn-primary btn-lg font-semibold" href={href} onclick={watchInstall}>Install</a>
+				{@render openInBrowser('border-line-strong btn-secondary font-medium')}
 				{#if notFound}
 					{#if ready.length === 1 && device !== 'mac'}
 						<a class="btn btn-lg border-line-strong btn-secondary font-medium" href={ready[0].href} download={ready[0].file} rel="external">Get Barebone</a>

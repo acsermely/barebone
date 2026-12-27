@@ -174,24 +174,25 @@ function spawnFB(from, x, z, dirX, dirZ){
 }
 
 // ---------- networking ----------
-// messages: {t:'state', x, z, sy}  (pos + shield)  {t:'fire', x, z, dx, dz}  {t:'hit'}  {t:'over', win}
+// messages: {t:'state', x, z, sy, hp}  (pos + shield + health)  {t:'fire', x, z, dx, dz}
+// Each phone decides the hits on its own player, since only it knows its shield in time.
+// Health goes out with every state, so a lost message cannot change who won.
+// Each phone draws its own player at +z and sends its own coordinates, so what
+// arrives is turned half a circle round the arena centre: the opponent stands opposite.
 let lastSend = 0;
 function sendState(){
   if (mode === 'ai') return;
-  bt.send({ t:'state', x:+player.position.x.toFixed(2), z:+player.position.z.toFixed(2), sy:shieldOn?1:0 });
+  bt.send({ t:'state', x:+player.position.x.toFixed(2), z:+player.position.z.toFixed(2), sy:shieldOn?1:0, hp });
 }
 function onNetMsg(m){
   if (m.t === 'state'){
-    enemyState.x = m.x; enemyState.z = m.z; enemyState.shield = !!m.sy;
-    enemy.position.x = m.x; enemy.position.z = m.z;
+    enemyState.x = -m.x; enemyState.z = -m.z; enemyState.shield = !!m.sy;
+    enemy.position.x = -m.x; enemy.position.z = -m.z;
     enemyShield.visible = !!m.sy;
-  } else if (m.t === 'fire'){
-    spawnFB('e', m.x, m.z, m.dx, m.dz);
-  } else if (m.t === 'hit'){
-    hp = Math.max(0, hp - FB_DMG); // sender confirms they hit us (authoritative)
-    if (hp<=0) endGame(true);
-  } else if (m.t === 'over'){
-    endGame(false);
+    ehp = m.hp;
+    if (ehp<=0 && !over) endGame(false);
+  } else if (m.t === 'fire' && running){
+    spawnFB('e', -m.x, -m.z, -m.dx, -m.dz);
   }
 }
 
@@ -223,19 +224,9 @@ function hitTest(f){
   const dx = f.mesh.position.x - target.position.x, dz = f.mesh.position.z - target.position.z;
   if (Math.hypot(dx,dz) < 0.75){
     if (f.from==='e' && shieldOn){ scene.remove(f.mesh); return true; }
-    if (mode === 'ai'){
-      // practice: local authority
-      if (f.from==='p') ehp = Math.max(0, ehp - FB_DMG); else hp = Math.max(0, hp - FB_DMG);
-      if (hp<=0||ehp<=0) endGame(hp<=0);
-    } else {
-      // BLE: each side is authoritative over its own HP; tell the victim
-      if (f.from==='p'){
-        bt.send({ t:'hit' });
-        ehp = Math.max(0, ehp - FB_DMG);
-        if (ehp<=0){ bt.send({ t:'over', win:true }); endGame(false); }
-      }
-      // incoming hit on us is applied via the 'hit' message (onNetMsg)
-    }
+    if (f.from==='e') hp = Math.max(0, hp - FB_DMG);
+    else if (mode === 'ai') ehp = Math.max(0, ehp - FB_DMG); // in a BLE duel it arrives with their state
+    if (hp<=0||ehp<=0) endGame(hp<=0);
     scene.remove(f.mesh);
     return true;
   }
@@ -367,16 +358,16 @@ function loop(t){
     }
     // enemy: AI in practice, remote state in BLE
     if (mode === 'ai') aiUpdate(dt);
-    // send our state ~10/s over BLE
-    if (mode !== 'ai'){ lastSend -= dt; if (lastSend <= 0){ lastSend = 0.1; sendState(); } }
     // aim dot
     const ad = 4.5;
     aimDot.position.set(player.position.x + Math.sin(yaw)*ad, 0.02, player.position.z - Math.cos(yaw)*ad);
     aimDot.material.opacity = 0.35 + 0.35*(1 - fireTimer/FB_CD);
-    // HUD
-    phpBar.style.setProperty('--bb-level', hp/100); ehpBar.style.setProperty('--bb-level', ehp/100); stBar.style.setProperty('--bb-level', stam/SHIELD_MAX);
-    phpTxt.textContent = hp; ehpTxt.textContent = ehp;
   }
+  // send our state ~10/s over BLE, also after the end, so the winner learns the result
+  if (running && mode !== 'ai'){ lastSend -= dt; if (lastSend <= 0){ lastSend = 0.1; sendState(); } }
+  // HUD
+  phpBar.style.setProperty('--bb-level', hp/100); ehpBar.style.setProperty('--bb-level', ehp/100); stBar.style.setProperty('--bb-level', stam/SHIELD_MAX);
+  phpTxt.textContent = hp; ehpTxt.textContent = ehp;
   camUpdate();
   renderer.render(scene, camera);
 }
