@@ -1,6 +1,6 @@
 # Barebone
 
-> Barebone is a stock-Android HOME launcher (also for Linux and Mac) that runs web apps as first-class apps. A website is installed from its address: host it on https, add a web app manifest with a `barebone` member that lists the phone features it uses, and it gets native access (contacts, calendar, files, notifications, Bluetooth, NFC, sensors and more) once the user consents, through `window.barebone`.
+> Barebone runs websites as apps on Android, Mac and Linux. On Android it is the home screen; no root is needed. A website is installed from its address: host it on https, add a web app manifest with a `barebone` member that lists the phone features it uses, and it gets native access (contacts, calendar, files, notifications, Bluetooth, NFC, sensors and more) once the user consents, through `window.barebone`.
 
 ## Building with a coding agent
 

@@ -29,7 +29,7 @@ const off = barebone.subscribe('alarms.fired', (payload) => {})
 off()
 ```
 
-**Web APIs, not bridge:** `location` → `navigator.geolocation` (indoors GPS can be tens of metres off: use `coords.accuracy`, and do not count small moves as distance); origin storage is always on; `camera` / `microphone` → `getUserMedia`. There is no `geolocation.*` bridge method. `location.watchBackground` (under `location`) reports fixes after the user leaves the app, but only while the app holds a location foreground session (`foreground.start` with type `location`). Web Notification API is denied; use `notifications.post` (`notifications.post`).
+**Web APIs, not bridge:** `location` → `navigator.geolocation` (indoors GPS can be tens of metres off: use `coords.accuracy`, and do not count small moves as distance); origin storage is always on; `camera` / `microphone` → `getUserMedia`. There is no `geolocation.*` bridge method. `location.watchBackground` (under `location`) reports fixes after the user leaves the app, but only while the app holds a location foreground session (`foreground.start` with type `location`). Web Notification API is denied; use `notifications.post`.
 `location.background` adds geofences that wake the app (`docs_read path=js-bridge/background`).
 
 The capability ids, with their methods and events, are in the bridge index (`docs_read path=js-bridge`).
@@ -56,7 +56,7 @@ catch (err) {
 
 Names and their codes:
 - `NotSupportedError`: `unsupported` (unknown method, not in this build, or needs a newer Android).
-- `NotAllowedError`: `not_granted` (method or origin not allowed; also sent by the page itself when the method is not in the granted list), `denied` (the user said no on the launcher's confirm sheet), `os_permission_missing`, `role_missing`, `origin_mismatch`, `needs_foreground` (background runs and widgets only).
+- `NotAllowedError`: `not_granted` (method or origin not allowed; also sent by the page itself when the method is not in the granted list), `denied` (the user said no on the launcher's confirm sheet), `os_permission_missing`, `role_missing`, `origin_mismatch`, `needs_foreground` (background runs, and keyboard and wallpaper pages).
 - `UnavailableError`: `unavailable` (the hardware or service is off, missing or not ready, no app can handle it, or the method needs the app on screen and it is not: message `The app is not on screen …`; on screen means open in front of the user), `in_use`, `network_error`, `bridge_not_ready`.
 - `InvalidArgumentError`: `invalid_args`.
 - `AbortError`: `cancelled` (the user closed a picker or sheet).

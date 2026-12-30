@@ -26,7 +26,7 @@ export const capabilities = [
 	{ title: 'Contacts', note: 'Read and edit' },
 	{ title: 'Files', note: 'One folder, or all' },
 	{ title: 'Calendar', note: 'Events on the device' },
-	{ title: 'Alarms', note: 'Ring when the app is closed' },
+	{ title: 'Alarms', note: 'Remind you when the app is closed' },
 	{ title: 'Camera & mic', note: 'Photos, video, voice' },
 	{ title: 'Location', note: 'Where you are' },
 	{ title: 'NFC / BT / USB', note: 'Tags, devices, accessories' },

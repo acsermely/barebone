@@ -12,7 +12,7 @@
  {
   "path": "barebone-design/references/components/screens.md",
   "title": "Components: lists, cards, bars, sheets, inputs, hooks",
-  "bytes": 10479
+  "bytes": 10540
  },
  {
   "path": "barebone-design/references/icons.md",
@@ -22,12 +22,12 @@
  {
   "path": "barebone-design/references/lint.md",
   "title": "Lint rules",
-  "bytes": 10315
+  "bytes": 10421
  },
  {
   "path": "barebone-design/references/motion.md",
   "title": "Motion",
-  "bytes": 9350
+  "bytes": 9491
  },
  {
   "path": "barebone-design/references/recipes.md",
@@ -57,12 +57,12 @@
  {
   "path": "barebone-design/references/recipes/web.md",
   "title": "Recipe: the app outside Barebone",
-  "bytes": 5072
+  "bytes": 5067
  },
  {
   "path": "barebone-design/references/recipes/widgets.md",
   "title": "Recipe: a home widget card with live data",
-  "bytes": 6607
+  "bytes": 6617
  },
  {
   "path": "barebone-design/references/runtime-api.md",
@@ -72,7 +72,7 @@
  {
   "path": "barebone-design/references/structure.md",
   "title": "Structure, type, icons, motion",
-  "bytes": 6738
+  "bytes": 6710
  },
  {
   "path": "barebone-design/references/tokens.md",
@@ -122,7 +122,7 @@
  {
   "path": "barebone-design/templates/widget.html",
   "title": "widget.html",
-  "bytes": 1908
+  "bytes": 2028
  },
  {
   "path": "cdn.md",
@@ -137,52 +137,52 @@
  {
   "path": "js-bridge/background.md",
   "title": "JS bridge: background runs, keep-running, wallpaper and keyboard pages",
-  "bytes": 14507
+  "bytes": 14481
  },
  {
   "path": "js-bridge/basics.md",
   "title": "JS bridge: basics, errors, events",
-  "bytes": 8751
+  "bytes": 8745
  },
  {
   "path": "js-bridge/calendar-alerts.md",
   "title": "JS bridge: calendar, alarms, notifications, tiles, widgets, shortcuts",
-  "bytes": 5844
+  "bytes": 6022
  },
  {
   "path": "js-bridge/connectivity.md",
   "title": "JS bridge: NFC, USB, Bluetooth, Wi-Fi, local network",
-  "bytes": 15863
+  "bytes": 15856
  },
  {
   "path": "js-bridge/device.md",
   "title": "JS bridge: sensors, display, audio, keystore, speech, clipboard",
-  "bytes": 13566
+  "bytes": 13559
  },
  {
   "path": "js-bridge/intents.md",
   "title": "JS bridge: intents, share, open-with",
-  "bytes": 4134
+  "bytes": 4211
  },
  {
   "path": "js-bridge/people.md",
   "title": "JS bridge: contacts, SMS, calls",
-  "bytes": 4519
+  "bytes": 4535
  },
  {
   "path": "js-bridge/special.md",
   "title": "JS bridge: special grants: notification listener, accessibility, roles, device admin, call screening",
-  "bytes": 14601
+  "bytes": 14571
  },
  {
   "path": "js-bridge/storage.md",
   "title": "JS bridge: files and media",
-  "bytes": 14502
+  "bytes": 14475
  },
  {
   "path": "js-bridge/system.md",
   "title": "JS bridge: installed apps, usage, accounts, sign-in, passkeys, push",
-  "bytes": 10393
+  "bytes": 10379
  },
  {
   "path": "runtime.md",

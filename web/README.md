@@ -18,11 +18,11 @@ Cloudflare Pages settings if you use Git integration:
 | --- | --- |
 | Root directory | `web` |
 | Framework | SvelteKit |
-| Build command | `npm run build` |
+| Build command | `bun run build` |
 | Build output | `.svelte-kit/cloudflare` |
 | Compatibility flags | `nodejs_compat`, `nodejs_als` |
 
-The debug APK is larger than Pages’ 25 MB static-file cap. After the first Pages deploy, publish the binary:
+Pages does not host files over 25 MB, so the APK is served from R2. After the first Pages deploy, build the release APK (`cd android && ./gradlew :app:assembleRelease`) and publish it:
 
 ```sh
 ./scripts/publish-apk.sh

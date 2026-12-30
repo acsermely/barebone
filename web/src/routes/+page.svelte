@@ -74,18 +74,16 @@ barebone.invoke('alarms.schedule', {
 
 			<div class="min-w-0">
 				<Platforms />
-				<p class="mt-6 text-balance text-center text-sm leading-relaxed text-ink-muted">
-					<span class="bg-base-100 px-2">Same website, three times.</span>
-				</p>
 			</div>
 		</div>
 	</section>
 
 	<section class="mx-auto grid w-full max-w-6xl items-center gap-12 px-5 py-16 md:grid-cols-2 md:gap-8 lg:gap-16 lg:py-24">
-		<div class="min-w-0">
+		<!-- On the right, but first on a phone, where the code needs its introduction. -->
+		<div class="min-w-0 md:order-last">
 			<h2 class="display text-balance text-4xl sm:text-5xl">This page could ring your phone at 3 a.m. <span class="block">Ask nicely.</span></h2>
 			<p class="mt-5 max-w-md text-lg leading-relaxed text-ink-muted">
-				Name the power you want in your web manifest and say why. Once the person agrees, call it. This alarm rings even when your app is closed.
+				Name the power you want in your web manifest and say why. Once the person agrees, call it. The reminder shows up even when your app is closed.
 			</p>
 		</div>
 		<div class="min-w-0">

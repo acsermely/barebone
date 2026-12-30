@@ -1,6 +1,6 @@
 # Recipe: a home widget card with live data
 
-Use when the user wants a value on the home screen that changes: a feed, a count, a reading. The home screen is a native list; an app puts a card above it with `widgets.update` (capability `widgets`). The card shows `title`, an optional big `value` (16 characters) and `text` (120), and a tap opens the app at `url`. The app sends the card when it runs: when it is opened, and from a periodic background run if the value must stay fresh while it is closed.
+Use when the user wants a value on the home screen that changes: a feed, a count, a reading. The home screen is native; an app puts a card on it, above the dock, with `widgets.update` (capability `widgets`). The card shows `title`, an optional big `value` (16 characters) and `text` (120), and a tap opens the app at `url`. The app sends the card when it runs: when it is opened, and from a periodic background run if the value must stay fresh while it is closed.
 
 ## 1. Where does the data come from?
 
@@ -12,7 +12,7 @@ Use when the user wants a value on the home screen that changes: a feed, a count
 
 Use a public, machine-readable https endpoint (JSON preferred; RSS, Atom and XML work, see step 7). Prefer one without a key. If it needs a key, ask the user first and never write a key into a file. You cannot open web addresses yourself: ask the user for a pasted sample of the answer when you do not know its shape for certain, and say so when you are guessing.
 
-## 3. Declare the capability and the origin
+## 3. Declare the capability
 
 `manifest.json`:
 
@@ -94,8 +94,8 @@ A periodic background run (`background` with a `periodic` trigger, capability `b
 
 1. **Write the files:** `manifest.json`, `index.html`, `main.js` (and `app.css` if you use it).
 2. **Verify.** Call `app_verify`. In its sandbox `net.fetch` is refused and `widgets.update` only has its arguments checked, so put the code that turns the answer into a card in its own function and cover it with a `*.test.js`. Fix every error and warning.
-3. Once the app is live, the user opens the app once to allow its capabilities and origins; the card appears then. Tell them so. Never grant for them.
+3. Once the app is live, the user opens the app once to allow its capabilities; the card appears then. Tell them so. Never grant for them.
 
-**Cost.** Refresh on view is the default and costs about one radio wake a day per card. A periodic background run (`background` with `periodic`) only when the user wants alerts or always-fresh data: 60 minutes or more. Each run costs 40 to 50 MB on a low-end phone. Alerts use `notifications.post` from that run.
+**Cost.** Refresh on view is the default and costs nothing while the app is closed. A periodic background run (`background` with `periodic`) only when the user wants alerts or always-fresh data: 60 minutes or more. Each run loads the app's page in the background, which takes memory and battery. Alerts use `notifications.post` from that run.
 
 **Limits.** `net.fetch`: https only, 5 MB a response, 30 s, 60 calls a minute per app. Keep the widget's code in modules by topic, so `main.js` stays readable.

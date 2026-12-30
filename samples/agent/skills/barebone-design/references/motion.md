@@ -59,7 +59,7 @@ Before the enter runs the children are hidden (`.bb-motion [data-bb-enter]:not(.
 - `.bb-btn`, `.bb-fab`, `.bb-cell[href]`, `.bb-row[href]`, `.bb-stepper > button` and `[data-bb-press]` also scale to 96% while pressed.
 - For a custom tappable element, add `data-bb-press` and give it a `border-radius`. Set its colour with `background-color`, not the `background` shorthand: the shorthand removes the press layer.
 - A `<button>` or `<a>` with no class dims to 60% while pressed.
-- A press on any of those fires `bb.haptic('light')` through the native bridge. No permission is needed.
+- A press on `.bb-btn`, `.bb-cell[href]` or `[data-bb-press]` fires `bb.haptic('light')` through the native bridge. No permission is needed. Add `data-bb-press` to any other control that should buzz, such as a `.bb-fab` or `.bb-row`.
 - `bb.haptic(kind)` is rate-limited to one call per 40 ms. The kinds are `light`, `medium`, `selection`, `success` and `warning`. Use `selection` for a choice changing, `success` and `warning` for outcomes.
 - Outside the launcher `bb.haptic` is silent, so it is always safe to call.
 - `<html data-bb-haptic="off">` silences every haptic on the page (press and `bb.haptic`).
@@ -70,13 +70,13 @@ bb.haptic('success');
 
 ## Sheets with detents: `dialog.bb-sheet`
 
-A sheet is a `<dialog>`. It opens with `showModal()` and closes with `close()` or a `data-close` button. Add `data-detents` to get drag detents. `motion.js` adds a grabber (`.bb-grab`) automatically. The whole sheet is the handle: the title row drags both ways, a swipe up on the content grows the sheet first and scrolls the content once it is at full height, and a swipe down moves the sheet when the content is at its top. An element with `touch-action: none` keeps its own gestures.
+A sheet is a `<dialog>`. It opens with `showModal()` and closes with `close()` or a `data-sheet-close` button. Add `data-detents` to get drag detents. `motion.js` adds a grabber (`.bb-grab`) automatically. The whole sheet is the handle: the title row drags both ways, a swipe up on the content grows the sheet first and scrolls the content once it is at full height, and a swipe down moves the sheet when the content is at its top. An element with `touch-action: none` keeps its own gestures.
 
 ```html
 <dialog class="bb-sheet" data-detents="medium large" aria-labelledby="share-title">
   <h2 class="bb-title3" id="share-title">Share</h2>
   <p class="bb-body">Choose where to send the note.</p>
-  <div class="bb-card-actions"><button class="bb-btn" data-primary type="button" data-close>Done</button></div>
+  <div class="bb-card-actions"><button class="bb-btn" data-primary type="button" data-sheet-close>Done</button></div>
 </dialog>
 ```
 

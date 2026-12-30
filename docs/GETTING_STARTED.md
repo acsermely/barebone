@@ -68,10 +68,8 @@ Make it the Home app: tap **Set as home app** when Barebone opens, press **Home*
 
 The samples in `samples/` are plain websites with a web app manifest and a `barebone` member. They are hosted at `https://<sample>.app.acsermely.hu/`; nothing is built into the APK.
 
-1. On the home screen, tap **Add website** at the end of the list and type a sample's address, such as `https://calendar.app.acsermely.hu/`.
-2. Open it. The first time it uses a phone feature (contacts, files, calendar…), Barebone asks, right after your tap. Tap **Allow** and accept the Android dialogs:
-   - **Files**: pick a folder (`files.pickTree`).
-   - **Calendar**: calendar.
+1. Open the **Store** in the all-apps list and install a sample from there. For any other site, open `https://barebone.dev/i#src=<its address, URL-encoded>` on the phone and tap **Install**.
+2. The install sheet lists what the app wants, ticked, with its reasons. Tap **Install** and accept the Android dialogs that follow. Files also asks you to pick a folder.
 3. To make your own app, ask the Agent (tap **Build something...** at the bottom of the home screen) and describe the app.
 
 What to try:

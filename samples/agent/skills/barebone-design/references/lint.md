@@ -26,7 +26,7 @@ Severity: E error, W warning, I info.
 | FL611 | W | No `font-family` literal; use a type class. |
 | FL612 | I | px font size; use a type class (`.bb-body`, `.bb-footnote`...) or `rem`. |
 | FL613 | W | `border-radius` literal; use a radius token (`var(--bb-radius-xs` to `-xl`, `-full` for circles and pills). `0` is fine, alone or in a shorthand. |
-| FL614 | W | App CSS redefines a `--bb-*` token. Component hook properties (`--bb-min`, `--bb-gap`, `--bb-density`, `--bb-side`, `--bb-measure`, `--bb-cols`, `--bb-pad`, `--bb-radius-outer`, `--bb-value`, `--bb-segs`, `--bb-level`) may be set; they are listed in `references/components.md`. |
+| FL614 | W | App CSS redefines a `--bb-*` token. Component hook properties (`--bb-min`, `--bb-gap`, `--bb-density`, `--bb-side`, `--bb-measure`, `--bb-cols`, `--bb-pad`, `--bb-radius-outer`, `--bb-value`, `--bb-segs`, `--bb-level`) may be set; they are listed in `references/components/screens.md`. |
 | FL615 | W | `outline: none` needs a `:focus-visible` style. |
 | FL616 | W | Accent token only in `[data-primary]`, `.bb-btn-primary`, `.bb-tabbar`, `.bb-badge`, `[data-live]`. In JS, reading `--bb-accent` (for SVG or canvas) needs `data-live` in the same file. |
 | FL617 | W | Error colour needs an icon and text on an `.bb-alert` or `.bb-toast` (a destructive button uses `data-tone=destructive` instead). An alert whose text JS fills later passes with `data-bb-text` or `aria-live` on it (or on its text element), or with default text in the markup. |
@@ -48,7 +48,7 @@ Severity: E error, W warning, I info.
 
 ## Widget pages (FL63x)
 
-Checked for an app with a manifest `widget` page, which is meant to sit on a home screen next to others. Heuristics on the source; suppress with a reason, as with any rule.
+Checked for an app with a manifest `widget` page. Barebone does not show widget pages; the home screen shows the cards apps send with `widgets.update` (`references/recipes/widgets.md`). Heuristics on the source; suppress with a reason, as with any rule.
 
 | ID | Sev | Meaning and fix |
 |---|---|---|
@@ -91,7 +91,7 @@ Checked for an app with a manifest `widget` page, which is meant to sit on a hom
 | FL302 | I | Unknown `bb-btn-*` modifier; check `references/components.md`. |
 | FL400 | W | `async` callback in `forEach`; use `for...of`. |
 | FL402 | W | Unkeyed `.map()` of a template; use `repeat(items, key, tpl)`. |
-| FL403 | W | Raw `localStorage` read or write, or `JSON.parse` outside `try`; use `store()` (see SKILL.md section 3). |
+| FL403 | W | Raw `localStorage` read or write, or `JSON.parse` outside `try`; use `store()` (see `references/structure.md` section 3). |
 | FL500 | W | `var`; use `const`/`let`. |
 | FL501 | W | `==` or `!=`; use `===`/`!==`. |
 | FL502 | W | A long file: `main.js` over 80 lines, or any file over 200. For people only; the Agent's own checks do not show it. Split a file by topic when it is hard to work with. |

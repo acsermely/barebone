@@ -56,7 +56,7 @@ Never use `‹ › ✕ ☰ + × ← →` as icon content (FL618). Use an icon.
 - `dialog.bb-sheet[data-detents="medium large"]`: a bottom sheet with drag detents. Open it with `showModal()`.
 - `<bb-number value="...">`: changing `value` flips the digits.
 - `bb.toast(text, { tone, ms, action })`: one toast at a time. `tone` is `success` or `error`.
-- `bb.haptic(kind)`: `light`, `medium`, `selection`, `success`, `warning`. Silent outside the launcher. Presses on `.bb-btn`, `.bb-cell[href]`, `.bb-row[href]`, `.bb-fab` and `[data-bb-press]` already fire `light`.
+- `bb.haptic(kind)`: `light`, `medium`, `selection`, `success`, `warning`. Silent outside the launcher. Presses on `.bb-btn`, `.bb-cell[href]` and `[data-bb-press]` already fire `light`.
 - Springs and durations come from tokens only: `--bb-spring-snappy|smooth|bouncy` and their `-duration` pairs, `--bb-duration-xs|s|m|l`, `--bb-ease`, `--bb-ease-enter`, `--bb-ease-exit`.
 
 Reduced motion is handled by the runtime. Do not add `prefers-reduced-motion` rules of your own.

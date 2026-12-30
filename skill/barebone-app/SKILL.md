@@ -1,6 +1,6 @@
 ---
 name: barebone-app
-description: Build or change a web app or website meant to run in Barebone, the Android, Linux or Mac launcher that gives web apps native device access (contacts, calendar, files, notifications, Bluetooth, NFC, sensors and more). Use when the user wants a site with a `barebone` member in its web app manifest, uses `window.barebone`, `/_barebone/v1`, or the install link `barebone.dev/i`.
+description: Build or change a web app or website meant to run in Barebone, which runs websites as apps on Android, Mac and Linux and gives them native device access (contacts, calendar, files, notifications, Bluetooth, NFC, sensors and more). Use when the user wants a site with a `barebone` member in its web app manifest, uses `window.barebone`, `/_barebone/v1`, or the install link `barebone.dev/i`.
 ---
 
 # Building a Barebone website
@@ -9,7 +9,7 @@ description: Build or change a web app or website meant to run in Barebone, the 
 
 **Reading this on the web?** Nothing needs installing. Every path here is relative to `https://barebone.dev/skill/barebone-app/`: fetch a reference when you need it. For steps (b) and (g), download `scripts/add-runtime.mjs` and `scripts/lint.mjs` to a temporary folder and run them there; each works as a single file and fetches the rest itself.
 
-Barebone is a stock-Android HOME launcher (also for Linux and Mac) that runs web apps as first-class apps. A website is installed from its address: host it on `https` and anyone with Barebone installs it from the link. The launcher holds the OS permissions and a site gets each capability after consent; camera, microphone and location are plain browser APIs.
+Barebone runs websites as apps on Android, Mac and Linux. A website is installed from its address: host it on `https` and anyone with Barebone installs it from the link. The launcher holds the OS permissions and a site gets each capability after consent; camera, microphone and location are plain browser APIs.
 
 ## Workflow
 
@@ -74,4 +74,4 @@ Some references also serve an on-phone Agent. Where they say "my-app", "canvas" 
 - `references/runtime.md`: the runtime modules. `references/cdn.md`: libraries from CDNs. `references/bridge-catalog.json`: the catalog as data.
 - `references/barebone-design/`: the design system. Paths in its `index.md` are relative to that folder.
 
-**Testing.** A desktop browser runs the site without the bridge, so check layout and fallbacks there. Bridge calls need Barebone on a device; say in your reply what you could not test on one.
+**Testing.** A desktop browser runs the site without the bridge, so check layout and fallbacks there. Bridge calls need Barebone on a device; say in your reply what you could not test on one. Barebone does not install from `localhost` or a LAN address. Each address is a separate app with its own data and permissions. After a change to the manifest, install the site again from its link to pick it up at once: otherwise Barebone reads the manifest only when the app starts, at most every 10 minutes.
