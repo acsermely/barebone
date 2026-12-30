@@ -17,7 +17,7 @@ use crate::{
     registry::{self, RefreshTimes, Registry},
     store::{Grant, Store},
     types::{App, Declared, Ui, WindowJob},
-    ui::{self, dialogs, Tray, TrayAction},
+    ui::{self, dialogs, Permission, Tray, TrayAction},
 };
 #[cfg(target_os = "linux")]
 use crate::ui::Panel;
@@ -71,6 +71,8 @@ pub enum Command {
     Open { app: String },
     /// Uninstall an installed app by id or name, after asking.
     Uninstall { app: String },
+    /// Show an installed app's permissions (by id or name), to change them.
+    Permissions { app: String },
     /// Close the window of this web app's process (Linux: what uninstalling does to a running app).
     Close,
     /// Install the newest Barebone.app (macOS).
@@ -87,10 +89,10 @@ pub(crate) enum UserEvent {
     /// A job for the main thread (dialogs, AppKit). It answers through its own channel.
     Main(Box<dyn FnOnce() + Send>),
     /// An app that was fetched and approved, ready to save and open.
-    Installed(App),
+    Installed(App, Answers),
     /// An app file was unpacked into `local/<slug>` and approved: a new app to open, or (`replace`) an app whose files
     /// changed, which is applied as the Agent's apply is.
-    Imported { slug: String, replace: bool },
+    Imported { slug: String, replace: bool, answers: Answers },
     /// A reply for the page of app `app` (its id).
     Reply { app: String, value: Value },
     /// An event for the page of app `app` (its id).
@@ -106,6 +108,8 @@ pub(crate) enum UserEvent {
     Refreshed { before: App, now: App },
     /// The saved app of an open website window changed: the window takes it over, without a reload.
     Renewed(App),
+    /// The answers for app `app`'s permissions changed: `lost` were allowed and are not any more.
+    Granted { app: String, decided: Vec<String>, lost: Vec<String> },
     /// A new window of app `app` asked for a link that stays in the app.
     Navigate { app: String, url: String },
     /// A link that leaves app `app`; `clicked` = a link was followed (WebKit counts a script's `a.click()` too).
@@ -387,14 +391,14 @@ impl Ui for MainUi {
         let _ = self.proxy.send_event(UserEvent::Focus(app.id.clone()));
     }
 
-    fn ask_install(&self, app: &App) -> bool {
+    fn ask_install(&self, app: &App, permissions: Vec<Permission>) -> Option<Vec<bool>> {
         let app = app.clone();
-        self.ask(false, move || dialogs::install(&app))
+        self.ask(None, move || dialogs::install(&app, &permissions))
     }
 
-    fn ask_file_install(&self, app: &App, file: &str) -> bool {
+    fn ask_file_install(&self, app: &App, file: &str, permissions: Vec<Permission>) -> Option<Vec<bool>> {
         let (app, file) = (app.clone(), file.to_string());
-        self.ask(false, move || dialogs::install_file(&app, &file))
+        self.ask(None, move || dialogs::install_file(&app, &file, &permissions))
     }
 
     fn pick_folder(&self, app: &App) -> Option<PathBuf> {
@@ -657,8 +661,8 @@ impl Service {
                 let _ = answer.send(self.command(command, target));
             }
             UserEvent::Main(job) => job(),
-            UserEvent::Installed(app) => self.save_and_open(app, target),
-            UserEvent::Imported { slug, replace } => self.imported(&slug, replace, target),
+            UserEvent::Installed(app, answers) => self.save_and_open(app, &answers, target),
+            UserEvent::Imported { slug, replace, answers } => self.imported(&slug, replace, &answers, target),
             UserEvent::Reply { app, value } => self.reply(&app, &value),
             UserEvent::Emit { app, event, payload } => {
                 if let Some(open) = self.open.get(&app) {
@@ -679,6 +683,25 @@ impl Service {
             }
             UserEvent::Refreshed { before, now } => self.refreshed(&before, now),
             UserEvent::Renewed(app) => self.renewed(app),
+            UserEvent::Granted { app, decided, lost } => {
+                let Some(open) = self.open.get_mut(&app) else { return };
+                open.session.grants_changed(&decided);
+                // What is newly allowed: macOS has its own question for some, as when the app opens.
+                let granted: Vec<String> = decided
+                    .into_iter()
+                    .filter(|cap| self.shared.store.grant(&app, cap) == Some(Grant::Granted))
+                    .collect();
+                thread::spawn(move || modules::ask_system(&granted));
+                lost.iter().for_each(|cap| modules::revoked(&app, cap));
+                if lost.iter().any(|cap| cap == "foreground") && open.kept.on() {
+                    open.window_job(WindowJob::KeepRunning(false));
+                    // Its window was closed, and only this permission kept the page.
+                    if !open.window.is_visible() {
+                        self.close_app(&app);
+                        self.closed(target, flow);
+                    }
+                }
+            }
             UserEvent::Changed(id) => {
                 let Some(open) = self.open.get(&id) else { return };
                 // The Agent applied a new version: its errors were for the old one. Cleared before the page reloads, or
@@ -783,6 +806,12 @@ impl Service {
                 self.uninstall(&app.id, target);
                 Ok(())
             }
+            // Answers at once: the dialog waits for the user, and the command line should not.
+            Command::Permissions { app } => {
+                let app = self.find(&app).ok_or_else(|| format!("No installed app called {app}"))?;
+                let _ = self.proxy.send_event(UserEvent::Tray(TrayAction::Permissions(app.id)));
+                Ok(())
+            }
             // Only the service reads manifests and writes the saved apps. A web app's process asks it in the background.
             Command::Refresh { app } => {
                 if self.own.is_some() {
@@ -830,8 +859,7 @@ impl Service {
         }
         self.ask_at_open(&app);
         // macOS answers for each Mac app, so it asks here and not in the service, which installed the app.
-        let granted: Vec<String> = self
-            .available(&app)
+        let granted: Vec<String> = available(&self.shared.catalog, &app)
             .into_iter()
             .map(|c| c.id)
             .filter(|id| self.shared.store.grant(&app.id, id) == Some(Grant::Granted))
@@ -862,6 +890,7 @@ impl Service {
         } else {
             self.renew(&app, &session);
         }
+        self.watch_grants(&app.id, &session);
         let weak = Arc::downgrade(&session);
         modules::alarms::watch(&self.data_dir, &app.id, move || weak.strong_count() > 0);
         #[cfg(target_os = "macos")]
@@ -897,6 +926,56 @@ impl Service {
                 }
             }
         });
+    }
+
+    /// While `session` is open: tells the loop when the app's permissions changed. The service changes them, and the
+    /// app's own menu, so this looks at the file as it is now.
+    fn watch_grants(&self, id: &str, session: &Arc<Session>) {
+        let (id, proxy, shared) = (id.to_string(), self.proxy.clone(), self.shared.clone());
+        let session = Arc::downgrade(session);
+        let mut last = shared.store.grants_of(&id);
+        thread::spawn(move || {
+            while session.strong_count() > 0 {
+                thread::sleep(Duration::from_millis(500));
+                let now = shared.store.grants_of(&id);
+                if now == last {
+                    continue;
+                }
+                let decided = now.iter().filter(|(cap, grant)| last.get(*cap) != Some(grant)).map(|(cap, _)| cap.clone());
+                let had = last.iter().filter(|(_, grant)| **grant == Grant::Granted);
+                let lost = had.filter(|(cap, _)| now.get(*cap) != Some(&Grant::Granted)).map(|(cap, _)| cap.clone());
+                let event = UserEvent::Granted { app: id.clone(), decided: decided.collect(), lost: lost.collect() };
+                last = now;
+                if proxy.send_event(event).is_err() {
+                    return;
+                }
+            }
+        });
+    }
+
+    /// Shows an app's permissions and stores what the user changed. An open window takes it over by itself (see
+    /// [`Service::watch_grants`]).
+    fn permissions(&self, id: &str) {
+        let Some(app) = self.registry.get(id) else { return };
+        let store = &self.shared.store;
+        let shown = permissions(&self.shared.catalog, store, id, available(&self.shared.catalog, &app), |cap, grant| {
+            grant.map_or(bridge::is_folder_only(cap), |g| g == Grant::Granted)
+        });
+        let Some(answers) = dialogs::permissions(&app, &shown, store.folder(id).as_deref()) else { return };
+        // Only what changed: one that nobody decided yet stays a question.
+        let changed: Vec<(String, Grant)> = shown
+            .into_iter()
+            .zip(answers)
+            .filter(|(was, on)| was.on != *on)
+            .map(|(was, on)| (was.id, if on { Grant::Granted } else { Grant::Denied }))
+            .collect();
+        // The app may have been uninstalled while the question was open.
+        if changed.is_empty() || self.registry.get(id).is_none() {
+            return;
+        }
+        if let Err(e) = store.set_grants(id, &changed) {
+            dialogs::error("Could not save the permissions", &e);
+        }
     }
 
     /// A website's window asks the service to read its manifest again (see [`Command::Refresh`]), then, for
@@ -983,8 +1062,9 @@ impl Service {
                 Ok(app) => app,
                 Err(e) => return post(&proxy, move || dialogs::error("Could not install", &e)),
             };
-            if shared.ui.ask_install(&app) {
-                let _ = proxy.send_event(UserEvent::Installed(app));
+            let offered = offered(&shared.catalog, &shared.store, &app);
+            if let Some(ticks) = shared.ui.ask_install(&app, offered.clone()) {
+                let _ = proxy.send_event(UserEvent::Installed(app, answers(offered, &ticks)));
             }
         });
     }
@@ -1003,9 +1083,12 @@ impl Service {
                 Err(e) => return post(&proxy, move || dialogs::error("Could not install", &e)),
             };
             let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if !shared.ui.ask_file_install(&staged.app, &file) {
+            // An app this one may replace has the same id, so its answers are the ones shown.
+            let offered = offered(&shared.catalog, &shared.store, &staged.app);
+            let Some(ticks) = shared.ui.ask_file_install(&staged.app, &file, offered.clone()) else {
                 return staged.discard();
-            }
+            };
+            let answers = answers(offered, &ticks);
             let taken = |slug: &str| bundle::taken(&data, &registry, slug);
             // The staged app has the id the installed one has, since both come from the slug.
             let installed = registry.get(&staged.app.id).map_or_else(|| staged.slug.clone(), |app| app.name);
@@ -1044,14 +1127,19 @@ impl Service {
                     eprintln!("the replaced app is kept in {}", old.display());
                 }
             }
-            let _ = proxy.send_event(UserEvent::Imported { slug, replace });
+            let _ = proxy.send_event(UserEvent::Imported { slug, replace, answers });
         });
     }
 
     /// An app file's app is now in place: a new one is opened as an install is, a replaced one is applied.
-    fn imported(&mut self, slug: &str, replace: bool, target: &EventLoopWindowTarget<UserEvent>) {
+    fn imported(&mut self, slug: &str, replace: bool, answers: &Answers, target: &EventLoopWindowTarget<UserEvent>) {
         if replace {
-            if let Err(e) = self.command(Command::Applied { slug: slug.into() }, target) {
+            // The answers first: applying reloads the open app, which would ask again.
+            let is_known = |id: &str| self.shared.catalog.is_known(id);
+            let saved = local::app(&self.data_dir, slug, &is_known)
+                .and_then(|app| self.shared.store.set_grants(&app.id, answers))
+                .and_then(|()| self.command(Command::Applied { slug: slug.into() }, target));
+            if let Err(e) = saved {
                 return dialogs::error("Could not install", &e);
             }
             // The errors were for the version that was replaced.
@@ -1060,7 +1148,7 @@ impl Service {
         }
         let is_known = |id: &str| self.shared.catalog.is_known(id);
         match local::app(&self.data_dir, slug, &is_known) {
-            Ok(app) => self.save_and_open(app, target),
+            Ok(app) => self.save_and_open(app, answers, target),
             Err(e) => dialogs::error("Could not install", &e),
         }
     }
@@ -1178,43 +1266,34 @@ impl Service {
         Ok(())
     }
 
-    fn save_and_open(&mut self, app: App, target: &EventLoopWindowTarget<UserEvent>) {
+    fn save_and_open(&mut self, app: App, answers: &Answers, target: &EventLoopWindowTarget<UserEvent>) {
         if let Err(e) = self.forget_dropped(&app).and_then(|()| self.registry.save(app.clone())) {
             return dialogs::error("Could not install", &e);
         }
-        // The install sheet listed these, so Install is the answer.
-        self.allow(&app, &self.available(&app));
+        if let Err(e) = self.shared.store.set_grants(&app.id, answers) {
+            return dialogs::error("Could not save the permissions", &e);
+        }
         self.apps_changed();
         if let Err(e) = self.open_app(app, target) {
             dialogs::error("Could not open", &e);
         }
     }
 
-    /// What the app declares and this platform has. The rest stays undecided: it must not switch itself on in a later
-    /// version.
-    fn available(&self, app: &App) -> Vec<Declared> {
-        let here = self.shared.catalog.capabilities();
-        app.capabilities.iter().filter(|c| here.contains(&c.id)).cloned().collect()
-    }
-
-    fn allow(&self, app: &App, capabilities: &[Declared]) {
-        for declared in capabilities {
-            if let Err(e) = self.shared.store.set_grant(&app.id, &declared.id, Grant::Granted) {
-                return dialogs::error("Could not save the permission", &e);
-            }
-        }
-    }
-
     /// Everything still undecided in one question when the app opens, not one at a time as it is used. After "Not Now"
     /// each one asks at its first use. For files in one folder the question is the folder picker.
     fn ask_at_open(&self, app: &App) {
-        let open: Vec<Declared> = self
-            .available(app)
+        let open: Vec<Declared> = available(&self.shared.catalog, app)
             .into_iter()
             .filter(|c| !bridge::is_folder_only(&c.id) && self.shared.store.grant(&app.id, &c.id).is_none())
             .collect();
-        if !open.is_empty() && dialogs::allow_all(app, &open) {
-            self.allow(app, &open);
+        if open.is_empty() {
+            return;
+        }
+        let open = permissions(&self.shared.catalog, &self.shared.store, &app.id, open, |_, _| true);
+        if let Some(ticks) = dialogs::allow_all(app, &open) {
+            if let Err(e) = self.shared.store.set_grants(&app.id, &answers(open, &ticks)) {
+                dialogs::error("Could not save the permissions", &e);
+            }
         }
     }
 
@@ -1249,6 +1328,14 @@ impl Service {
                     if let Err(e) = self.open_app(app, target) {
                         dialogs::error("Could not open", &e);
                     }
+                }
+            }
+            TrayAction::Permissions(id) => self.permissions(&id),
+            TrayAction::AppPermissions => {
+                // A web app's own process has one app, whose window may be closed or behind others.
+                let only = self.open.values().next().filter(|_| self.open.len() == 1).map(|open| &open.app);
+                if let Some(id) = self.front().or(only).map(|app| app.id.clone()) {
+                    self.permissions(&id);
                 }
             }
             TrayAction::Uninstall(id) => self.uninstall(&id, target),
@@ -1374,6 +1461,39 @@ impl Service {
     }
 }
 
+/// The user's choices for an app's permissions.
+type Answers = Vec<(String, Grant)>;
+
+/// What the app declares and this platform has. The rest stays undecided: it must not switch itself on in a later
+/// version.
+fn available(catalog: &Catalog, app: &App) -> Vec<Declared> {
+    let here = catalog.capabilities();
+    app.capabilities.iter().filter(|c| here.contains(&c.id)).cloned().collect()
+}
+
+/// `declared` as checkboxes; `on` says which are ticked, from what is stored for each.
+fn permissions(
+    catalog: &Catalog, store: &Store, app: &str, declared: Vec<Declared>, on: impl Fn(&str, Option<Grant>) -> bool,
+) -> Vec<Permission> {
+    let one = |c: Declared| Permission {
+        summary: catalog.summary(&c.id).to_string(),
+        on: on(&c.id, store.grant(app, &c.id)),
+        id: c.id,
+        reason: c.reason,
+    };
+    declared.into_iter().map(one).collect()
+}
+
+/// The checkboxes of an install question: all ticked, but for what the user turned off when the app is there already.
+fn offered(catalog: &Catalog, store: &Store, app: &App) -> Vec<Permission> {
+    permissions(catalog, store, &app.id, available(catalog, app), |_, grant| grant != Some(Grant::Denied))
+}
+
+fn answers(offered: Vec<Permission>, ticks: &[bool]) -> Answers {
+    let grant = |on: bool| if on { Grant::Granted } else { Grant::Denied };
+    offered.into_iter().zip(ticks).map(|(permission, on)| (permission.id, grant(*on))).collect()
+}
+
 /// Runs `job` on the main thread without waiting.
 fn post(proxy: &EventLoopProxy<UserEvent>, job: impl FnOnce() + Send + 'static) {
     let _ = proxy.send_event(UserEvent::Main(Box::new(job)));
@@ -1382,6 +1502,25 @@ fn post(proxy: &EventLoopProxy<UserEvent>, job: impl FnOnce() + Send + 'static) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn install_answers_keep_what_was_turned_off_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path().to_path_buf()).unwrap();
+        let ask = |id: &str| Declared { id: id.into(), reason: "Because".into() };
+        let app = App {
+            id: "a".into(), name: "Notes".into(), start_url: "https://a.com/".into(), scope: "https://a.com/".into(),
+            origin: "https://a.com".into(),
+            // The last one is not on a computer, so it is not offered.
+            capabilities: vec![ask("alarms"), ask("clipboard.read"), ask("android.sms.read")],
+        };
+        store.set_grant("a", "alarms", Grant::Denied).unwrap();
+        let offered = offered(&Catalog::builtin(), &store, &app);
+        let ticks: Vec<(&str, bool)> = offered.iter().map(|p| (p.id.as_str(), p.on)).collect();
+        assert_eq!(ticks, [("alarms", false), ("clipboard.read", true)]);
+        let expected = vec![("alarms".to_string(), Grant::Granted), ("clipboard.read".to_string(), Grant::Denied)];
+        assert_eq!(answers(offered, &[true, false]), expected);
+    }
 
     #[test]
     fn command_json() {
@@ -1393,6 +1532,8 @@ mod tests {
         assert_eq!(open, Command::Open { app: "Notes".into() });
         let uninstall: Command = serde_json::from_str(r#"{"cmd":"uninstall","app":"Notes"}"#).unwrap();
         assert_eq!(uninstall, Command::Uninstall { app: "Notes".into() });
+        let permissions: Command = serde_json::from_str(r#"{"cmd":"permissions","app":"Notes"}"#).unwrap();
+        assert_eq!(permissions, Command::Permissions { app: "Notes".into() });
         assert_eq!(serde_json::to_string(&Command::Close).unwrap(), r#"{"cmd":"close"}"#);
         let refresh = Command::Refresh { app: "a1".into() };
         assert_eq!(serde_json::to_string(&refresh).unwrap(), r#"{"cmd":"refresh","app":"a1"}"#);

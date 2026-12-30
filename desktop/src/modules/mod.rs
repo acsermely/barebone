@@ -57,6 +57,22 @@ pub fn release(app: &str) {
     usb::release(app);
 }
 
+/// Stops what app `app` (its id) runs with a capability the user turned off. The bridge refuses new calls by itself.
+pub fn revoked(app: &str, capability: &str) {
+    match capability {
+        "audio.control" => audio::release(app),
+        "clipboard.watch" => clipboard::release(app),
+        "location" => location::release(app),
+        "media.session" => playback::release(app),
+        "display" => screen::release(app),
+        "usb" => usb::release(app),
+        _ if capability.starts_with("ble.") => ble::release(app),
+        _ if capability.starts_with("net.") => net::release(app),
+        _ if capability.starts_with("speech.") => speech::release(app),
+        _ => {}
+    }
+}
+
 /// How many [`clean_up`] jobs still run.
 #[cfg(target_os = "linux")]
 static CLEANING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());

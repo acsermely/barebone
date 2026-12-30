@@ -301,6 +301,13 @@ impl Session {
         self.post(json!({ "type": "grants", "v": 1 }).merged(self.state_fields()));
     }
 
+    /// The user changed the app's permissions in Barebone: `decided` are the capabilities with a new answer. It replaces
+    /// a refusal given in this window, and the page gets the grant fields again.
+    pub fn grants_changed(&self, decided: &[String]) {
+        lock(&self.refused).retain(|cap| !decided.contains(cap));
+        self.post(json!({ "type": "grants", "v": 1 }).merged(self.state_fields()));
+    }
+
     /// A page that starts (again): whatever the page before it left running stops.
     fn hello(&self) {
         lock(&self.subs).clear();
@@ -831,6 +838,21 @@ mod tests {
         assert_eq!(error_code(&v), "not_granted");
         assert_eq!(v["error"]["message"], "clipboard is revoked");
         assert_eq!(r.fake.asks.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_new_answer_replaces_a_refusal_and_reaches_the_page() {
+        let r = rig(&["clipboard"], Fake::new(true, &[]));
+        lock(&r.session.refused).insert("clipboard".into());
+        assert_eq!(r.session.grant("clipboard"), Some(Grant::Denied));
+        r.fake.set_grant("clipboard", Grant::Granted).unwrap();
+        r.session.grants_changed(&["clipboard".into()]);
+        assert_eq!(next(&r)["states"]["clipboard"], "granted");
+        r.fake.set_grant("clipboard", Grant::Denied).unwrap();
+        r.session.grants_changed(&["clipboard".into()]);
+        let now = next(&r);
+        assert_eq!(now["states"]["clipboard"], "denied");
+        assert_eq!(now["caps"], json!([]));
     }
 
     #[test]

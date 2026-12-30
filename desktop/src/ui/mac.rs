@@ -9,8 +9,8 @@ pub mod dialogs {
     use super::*;
     use objc2::MainThreadMarker;
     use objc2_app_kit::{
-        NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSModalResponseOK, NSOpenPanel, NSSavePanel,
-        NSTextField, NSView,
+        NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSButton, NSColor, NSControlStateValueOff,
+        NSControlStateValueOn, NSFont, NSModalResponseOK, NSOpenPanel, NSSavePanel, NSScrollView, NSTextField, NSView,
     };
     use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString};
 
@@ -60,19 +60,15 @@ pub mod dialogs {
         ask(mtm, NSAlertStyle::Informational, &title, &text, &["Don't Allow", "Allow"], None) == Some(1)
     }
 
-    pub fn install(app: &App) -> bool {
-        let Some(mtm) = main_thread() else { return false };
+    pub fn install(app: &App, permissions: &[Permission]) -> Option<Vec<bool>> {
         let title = format!("Install “{}”?", clean(&app.name, 80));
-        let text = install_text(app);
-        ask(mtm, NSAlertStyle::Informational, &title, &text, &["Install", "Cancel"], None) == Some(0)
+        choose(&title, &install_text(app, permissions), permissions, &["Install", "Cancel"])
     }
 
-    /// Asks whether to install `app` from the app file `file`. Cancel is the default.
-    pub fn install_file(app: &App, file: &str) -> bool {
-        let Some(mtm) = main_thread() else { return false };
+    /// Asks whether to install `app` from the app file `file`.
+    pub fn install_file(app: &App, file: &str, permissions: &[Permission]) -> Option<Vec<bool>> {
         let title = format!("Install “{}” from a file?", clean(&app.name, 80));
-        let text = bundle_install_text(app, file);
-        ask(mtm, NSAlertStyle::Informational, &title, &text, &["Install", "Cancel"], None) == Some(0)
+        choose(&title, &bundle_install_text(file, permissions), permissions, &["Install", "Cancel"])
     }
 
     pub fn confirm(app: &App, question: &str, action: &str) -> bool {
@@ -82,11 +78,76 @@ pub mod dialogs {
     }
 
     /// One question for everything an installed app has not been allowed yet.
-    pub fn allow_all(app: &App, asked: &[Declared]) -> bool {
-        let Some(mtm) = main_thread() else { return false };
+    pub fn allow_all(app: &App, permissions: &[Permission]) -> Option<Vec<bool>> {
         let title = format!("Allow “{}” to use these?", clean(&app.name, 80));
-        let text = format!("{}\n{}", clean(&app.origin, 200), listing(asked));
-        ask(mtm, NSAlertStyle::Informational, &title, &text, &["Allow", "Not Now"], None) == Some(0)
+        choose(&title, &clean(&app.origin, 200), permissions, &["Allow", "Not Now"])
+    }
+
+    /// The app's permissions, to change them. Returns the state of each one, or None when nothing is to change.
+    pub fn permissions(app: &App, permissions: &[Permission], folder: Option<&std::path::Path>) -> Option<Vec<bool>> {
+        let (title, text) = permissions_text(app, permissions, folder);
+        let buttons: &[&str] = if permissions.is_empty() { &["OK"] } else { &["Save", "Cancel"] };
+        choose(&title, &text, permissions, buttons)
+    }
+
+    /// A question with a checkbox for each permission. Returns the state of each one after the first button, else None.
+    fn choose(title: &str, text: &str, permissions: &[Permission], buttons: &[&str]) -> Option<Vec<bool>> {
+        const WIDTH: f64 = 400.0;
+        /// More than this scrolls.
+        const HEIGHT: f64 = 340.0;
+        /// Where the text under a checkbox starts: below its title.
+        const INDENT: f64 = 20.0;
+        let mtm = main_thread()?;
+        if permissions.is_empty() {
+            return (ask(mtm, NSAlertStyle::Informational, title, text, buttons, None) == Some(0)).then(Vec::new);
+        }
+        let list = NSView::new(mtm);
+        let label = |text: &str, small: bool| {
+            let label = NSTextField::wrappingLabelWithString(&NSString::from_str(text), mtm);
+            label.setSelectable(false);
+            if small {
+                label.setFont(Some(&NSFont::systemFontOfSize(NSFont::smallSystemFontSize())));
+                label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+            }
+            label.setPreferredMaxLayoutWidth(WIDTH - INDENT);
+            let height = label.fittingSize().height;
+            (label, height)
+        };
+        // AppKit counts from the bottom, so the last one is placed first.
+        let mut y = 0.0;
+        let mut boxes = Vec::new();
+        for permission in permissions.iter().rev() {
+            let place = |x: f64, y: f64, height: f64| NSRect::new(NSPoint::new(x, y), NSSize::new(WIDTH - x, height));
+            let (reason, height) = label(&format!("“{}”", clean(&permission.reason, 300)), true);
+            reason.setFrame(place(INDENT, y, height));
+            y += height + 2.0;
+            let (summary, height) = label(&clean(&permission.summary, 200), false);
+            summary.setFrame(place(INDENT, y, height));
+            let name = NSString::from_str(&clean(&permission.summary, 200));
+            // The text is a label beside the box, as a checkbox does not wrap its own title.
+            let tick = unsafe { NSButton::checkboxWithTitle_target_action(&NSString::from_str(""), None, None, mtm) };
+            tick.setState(if permission.on { NSControlStateValueOn } else { NSControlStateValueOff });
+            tick.setFrame(NSRect::new(NSPoint::new(0.0, y + height - 17.0), NSSize::new(18.0, 18.0)));
+            tick.setToolTip(Some(&name));
+            objc2_app_kit::NSAccessibility::setAccessibilityLabel(&*tick, Some(&name));
+            y += height + 12.0;
+            list.addSubview(&reason);
+            list.addSubview(&summary);
+            list.addSubview(&tick);
+            boxes.push(tick);
+        }
+        boxes.reverse();
+        let height = y - 12.0;
+        list.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(WIDTH, height)));
+        let scroll = NSScrollView::new(mtm);
+        scroll.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(WIDTH + 16.0, height.min(HEIGHT))));
+        scroll.setHasVerticalScroller(true);
+        scroll.setAutohidesScrollers(true);
+        scroll.setDrawsBackground(false);
+        scroll.setDocumentView(Some(&list));
+        list.scrollPoint(NSPoint::new(0.0, height));
+        let yes = ask(mtm, NSAlertStyle::Informational, title, text, buttons, Some(&scroll)) == Some(0);
+        yes.then(|| boxes.iter().map(|tick| tick.state() == NSControlStateValueOn).collect())
     }
 
     /// Asks for a web address; None = cancelled.
@@ -229,7 +290,10 @@ impl AppMenu {
 fn build_app_menu() -> Result<AppMenu, tray_icon::menu::Error> {
     let shortcut: Accelerator = "Cmd+Q".parse().expect("a valid shortcut");
     let quit = MenuItem::with_id("quit-app", "Quit App", true, Some(shortcut));
+    let permissions = MenuItem::with_id("app-permissions", "Permissions…", true, None);
     let barebone = Submenu::with_items("Barebone", true, &[
+        &permissions,
+        &PredefinedMenuItem::separator(),
         &PredefinedMenuItem::hide(None),
         &PredefinedMenuItem::hide_others(None),
         &PredefinedMenuItem::show_all(None),

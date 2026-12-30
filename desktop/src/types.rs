@@ -1,4 +1,5 @@
 //! Types shared by every part.
+use crate::ui::Permission;
 use serde_json::{json, Value};
 use std::{path::PathBuf, time::{Duration, Instant}};
 
@@ -77,10 +78,10 @@ pub enum WindowJob {
 pub trait Ui: Send + Sync {
     /// Asks whether `app` may use a capability. True = allowed.
     fn ask_grant(&self, app: &App, capability: &str, summary: &str, reason: &str) -> bool;
-    /// Asks whether to install `app`, listing what it declares.
-    fn ask_install(&self, app: &App) -> bool;
+    /// Asks whether to install `app`, with a checkbox for each permission. None = no, else the state of each one.
+    fn ask_install(&self, app: &App, permissions: Vec<Permission>) -> Option<Vec<bool>>;
     /// Asks whether to install `app` from the app file `file` (its name): not signed, so only for files one trusts.
-    fn ask_file_install(&self, app: &App, file: &str) -> bool;
+    fn ask_file_install(&self, app: &App, file: &str, permissions: Vec<Permission>) -> Option<Vec<bool>>;
     /// Asks to confirm one action that cannot be undone; `action` names its button.
     fn confirm(&self, app: &App, question: &str, action: &str) -> bool;
     /// When the user last clicked or typed in the app's window, or allowed it something.

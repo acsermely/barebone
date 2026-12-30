@@ -1,7 +1,7 @@
 //! The Linux dialogs, the tray item and the Barebone window. Dialogs are GTK 3 windows whose text is plain (a site's
 //! names and reasons never become markup). Each one answers the way that refuses by default, and closing it refuses.
-use super::{bundle_install_text, clean, grant_text, install_text, listing, mark_pixels, build_menu, TrayAction};
-use crate::{local, types::{App, Declared}};
+use super::{bundle_install_text, clean, grant_text, install_text, mark_pixels, build_menu, permissions_text, Permission, TrayAction};
+use crate::{local, types::App};
 use gtk::{gio, glib, prelude::*, FileChooserAction, ResponseType};
 use std::{panic::AssertUnwindSafe, path::PathBuf, rc::Rc, sync::Mutex, time::{Duration, Instant}};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
@@ -112,19 +112,16 @@ pub mod dialogs {
             == ResponseType::Yes
     }
 
-    /// Asks whether to install `app`, listing what it declares. Cancel is the default.
-    pub fn install(app: &App) -> bool {
+    /// Asks whether to install `app`, with a checkbox for each permission. Cancel is the default.
+    pub fn install(app: &App, permissions: &[Permission]) -> Option<Vec<bool>> {
         let title = format!("Install “{}”?", clean(&app.name, 80));
-        let buttons = [("Cancel", ResponseType::Cancel), ("Install", ResponseType::Ok)];
-        ask(&title, &install_text(app), &buttons, ResponseType::Cancel)
-            == ResponseType::Ok
+        choose(&title, &install_text(app, permissions), permissions, "Install", Some("Cancel"), false)
     }
 
     /// Asks whether to install `app` from the app file `file`. Cancel is the default.
-    pub fn install_file(app: &App, file: &str) -> bool {
+    pub fn install_file(app: &App, file: &str, permissions: &[Permission]) -> Option<Vec<bool>> {
         let title = format!("Install “{}” from a file?", clean(&app.name, 80));
-        let buttons = [("Cancel", ResponseType::Cancel), ("Install", ResponseType::Ok)];
-        ask(&title, &bundle_install_text(app, file), &buttons, ResponseType::Cancel) == ResponseType::Ok
+        choose(&title, &bundle_install_text(file, permissions), permissions, "Install", Some("Cancel"), false)
     }
 
     /// Asks to confirm one action that cannot be undone. Cancel is the default.
@@ -135,11 +132,9 @@ pub mod dialogs {
     }
 
     /// One question for everything an installed app has not been allowed yet. Not Now is the default.
-    pub fn allow_all(app: &App, asked: &[Declared]) -> bool {
+    pub fn allow_all(app: &App, permissions: &[Permission]) -> Option<Vec<bool>> {
         let title = format!("Allow “{}” to use these?", clean(&app.name, 80));
-        let text = format!("{}\n{}", clean(&app.origin, 200), listing(asked));
-        ask(&title, &text, &[("Not Now", ResponseType::No), ("Allow", ResponseType::Yes)], ResponseType::No)
-            == ResponseType::Yes
+        choose(&title, &clean(&app.origin, 200), permissions, "Allow", Some("Not Now"), false)
     }
 
     /// A browser permission (`verb` reads as "use your camera"). Don't Allow is the default.
@@ -148,6 +143,82 @@ pub mod dialogs {
         let text = format!("{}\n\nThe page asks for this while you use it.", clean(&app.origin, 200));
         ask(&title, &text, &[("Don't Allow", ResponseType::No), ("Allow", ResponseType::Yes)], ResponseType::No)
             == ResponseType::Yes
+    }
+
+    /// The app's permissions, to change them. Returns the state of each one, or None when nothing is to change.
+    pub fn permissions(app: &App, permissions: &[Permission], folder: Option<&std::path::Path>) -> Option<Vec<bool>> {
+        let (title, text) = permissions_text(app, permissions, folder);
+        if permissions.is_empty() {
+            return choose(&title, &text, permissions, "OK", None, true);
+        }
+        choose(&title, &text, permissions, "Save", Some("Cancel"), true)
+    }
+
+    /// A question with a checkbox for each permission. Returns the state of each one after `yes`, else None.
+    /// `default`: Return presses `yes`, not `no`.
+    fn choose(
+        title: &str, text: &str, permissions: &[Permission], yes: &str, no: Option<&str>, default: bool,
+    ) -> Option<Vec<bool>> {
+        let preset = if default { ResponseType::Ok } else { ResponseType::Cancel };
+        if permissions.is_empty() {
+            let mut buttons: Vec<(&str, ResponseType)> = no.map(|no| (no, ResponseType::Cancel)).into_iter().collect();
+            buttons.push((yes, ResponseType::Ok));
+            return (ask(title, text, &buttons, preset) == ResponseType::Ok).then(Vec::new);
+        }
+        if !gtk::is_initialized_main_thread() {
+            return None;
+        }
+        let dialog = gtk::Dialog::new();
+        dialog.set_title(&clean(title, 200));
+        dialog.set_modal(true);
+        dialog.set_default_size(460, 480);
+        if let Some(no) = no {
+            dialog.add_button(no, ResponseType::Cancel);
+        }
+        dialog.add_button(yes, ResponseType::Ok);
+        dialog.set_default_response(preset);
+        let line = |text: &str| {
+            let label = gtk::Label::new(Some(text));
+            label.set_line_wrap(true);
+            label.set_max_width_chars(56);
+            label.set_xalign(0.0);
+            label
+        };
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        list.set_border_width(16);
+        // The question again in the window itself: the desktop cuts a long title, and may show none.
+        let heading = line(&clean(title, 400));
+        let bold = gtk::pango::AttrList::new();
+        bold.insert(gtk::pango::AttrInt::new_weight(gtk::pango::Weight::Bold));
+        heading.set_attributes(Some(&bold));
+        list.pack_start(&heading, false, false, 0);
+        list.pack_start(&line(&clean_lines(text, 1000)), false, false, 0);
+        let mut boxes = Vec::new();
+        for permission in permissions {
+            let tick = gtk::CheckButton::new();
+            let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            words.pack_start(&line(&clean(&permission.summary, 200)), false, false, 0);
+            let reason = line(&format!("“{}”", clean(&permission.reason, 300)));
+            reason.style_context().add_class("dim-label");
+            words.pack_start(&reason, false, false, 0);
+            tick.add(&words);
+            tick.set_active(permission.on);
+            list.pack_start(&tick, false, false, 0);
+            boxes.push(tick);
+        }
+        let scroll = gtk::ScrolledWindow::new(None::<&gtk::Adjustment>, None::<&gtk::Adjustment>);
+        scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+        scroll.add(&list);
+        dialog.content_area().pack_start(&scroll, true, true, 0);
+        dialog.set_transient_for(parent().as_ref());
+        raise(&dialog);
+        dialog.show_all();
+        let chosen = dialog.run() == ResponseType::Ok;
+        let on = boxes.iter().map(|tick| tick.is_active()).collect();
+        dialog.close();
+        // SAFETY: the dialog is ours, and nothing uses it after this line.
+        unsafe { dialog.destroy() };
+        chosen.then_some(on)
     }
 
     /// Asks for a web address; None = cancelled.
@@ -302,7 +373,7 @@ fn mark_icon() -> Result<Icon, String> {
     Icon::from_rgba(rgba, width, height).map_err(|e| e.to_string())
 }
 
-/// The Barebone window: the installed apps with Open and Uninstall, then Store, Install from address and Quit. Its
+/// The Barebone window: the installed apps with Open, Permissions and Uninstall, then Store, Install from address and Quit. Its
 /// buttons send the same [`TrayAction`]s as the tray item. Closing it hides it and reports `on_close`.
 pub struct Panel {
     window: gtk::Window,
@@ -315,7 +386,7 @@ impl Panel {
     pub fn new(apps: &[App], on_action: impl Fn(TrayAction) + 'static, on_close: impl Fn() + 'static) -> Self {
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         window.set_title("Barebone");
-        window.set_default_size(420, 480);
+        window.set_default_size(520, 480);
         window.set_border_width(12);
         let action: Rc<dyn Fn(TrayAction)> = Rc::new(on_action);
         window.connect_delete_event(move |window, _| {
@@ -366,6 +437,10 @@ impl Panel {
             let (send, id) = (self.action.clone(), app.id.clone());
             open.connect_clicked(move |_| send(TrayAction::Open(id.clone())));
             row.pack_start(&open, false, false, 0);
+            let permissions = gtk::Button::with_label("Permissions…");
+            let (send, id) = (self.action.clone(), app.id.clone());
+            permissions.connect_clicked(move |_| send(TrayAction::Permissions(id.clone())));
+            row.pack_start(&permissions, false, false, 0);
             // Only the apps the Agent made have files to export; a website is its address.
             if local::slug_of(&app.origin).is_some() {
                 let export = gtk::Button::with_label("Export…");

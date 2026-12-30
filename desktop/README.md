@@ -13,6 +13,7 @@ cargo run                                   # start the service (menu bar item);
 cargo run -- install https://files.app.acsermely.hu
 cargo run -- open Files
 cargo run -- list                           # also: uninstall <name>
+cargo run -- permissions Files              # show what the app may do, to change it
 cargo run -- export Notes                   # Notes.barebone, an app the Agent made, as a file to send
 cargo run -- Notes.barebone                 # install an app file after asking (or: install <file>)
 cargo test
@@ -53,6 +54,11 @@ such file: install them from their address. A website's manifest is read again w
 minutes): a permission it adds is asked for at its first use or the next time the app opens, and one it removes loses
 its grant.
 
+Permissions, in the menu of the menu bar or tray item, shows what an app may do, each with a checkbox. On the Mac it is
+also in the app's own menu, on Linux in the Barebone window. An open app follows a change at once: its page is told, and
+what it was running with a permission it lost stops. Reminders it already set still ring. The page's own use of the
+camera, microphone and location is not in the list: macOS keeps that answer in System Settings.
+
 Data is in `~/Library/Application Support/Barebone`, on Linux in `~/.local/share/barebone` (`BAREBONE_DATA_DIR` changes
 it): installed apps, grants, audit log, the errors of the apps the Agent makes (`logs/`), and on Linux the page data of each app.
 
@@ -79,7 +85,7 @@ A method exists here when its entry in `android/bridge/<module>/catalog.json` ha
 WebKitGTK does not say which frame posted a message, and every frame sees the message handler. So on Linux the script in
 the main frame marks its messages with a secret made for that window, and the host drops the rest (`src/host/web/linux.rs`).
 
-Installing an app allows what its install sheet lists. For files the question is the folder picker: an app reaches only
+The install window lists what the app asks for, each with a checkbox: Install allows what is ticked and refuses the rest. For files the question is the folder picker: an app reaches only
 the folder chosen there. An app allowed `files.all` reaches the whole home folder instead, except `Library`,
 `Applications` and the hidden files and folders directly in home. Anything not allowed yet is asked in one question when the app opens, and
 macOS asks its own (calendar, notifications) right after, for each web app.
@@ -111,8 +117,7 @@ On Linux also:
 - Camera, microphone and location through the web APIs ask once per window.
 
 Not here: push messages and passkeys (both need a build signed with an Apple developer account), phone hardware and roles
-(SMS, calls, NFC, sensors), geofences, receiving shares, background runs of a closed app, and a screen to change a
-grant after the first answer.
+(SMS, calls, NFC, sensors), geofences, receiving shares, and background runs of a closed app.
 
 ## Updates and permissions on macOS
 

@@ -86,7 +86,7 @@ The full guide is [Writing an app](docs/writing-apps.md).
 
 There are 81 capabilities with 254 methods. An app gets only the ones it declares and you allow. **Where** says which platforms have at least part of a capability.
 
-Those marked \* are special access. They are never part of the install question: on Android you allow each one on a screen of its own, when the app first needs it or in Settings.
+Those marked \* are special access. On Android they are never part of the install question: you allow each one on a screen of its own, when the app first needs it or in Settings.
 
 ### People and messages
 
@@ -217,7 +217,7 @@ Every method, with its arguments, return values, events and limits, is in the [b
 - **Acting for you takes a tap.** On Android, sending a text or placing a call goes through only right after you tapped in the app. Otherwise Barebone asks first.
 - **Apps are kept apart.** Each has its own cookies, storage and cache.
 - **You can look back.** Barebone logs the native calls each app makes. The log stays on your device; on Android it goes back up to 30 days.
-- **You can change your mind.** On Android, Settings takes back any permission. Mac and Linux don't have a screen for this yet.
+- **You can change your mind.** On Android, Settings takes back any permission. On Mac and Linux, open Permissions in the Barebone menu.
 
 There are limits. Nobody reviews these apps, and a website can change its code after you install it: new permissions ask again, new code doesn't. Android also sees all web apps as one app, so Barebone itself keeps them apart. [How it works](docs/how-it-works.md) has the details and what Android doesn't allow.
 

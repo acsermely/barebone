@@ -2067,8 +2067,8 @@ mod live {
 
     impl Ui for NoUi {
         fn ask_grant(&self, _: &App, _: &str, _: &str, _: &str) -> bool { false }
-        fn ask_install(&self, _: &App) -> bool { false }
-        fn ask_file_install(&self, _: &App, _: &str) -> bool { false }
+        fn ask_install(&self, _: &App, _: Vec<crate::ui::Permission>) -> Option<Vec<bool>> { None }
+        fn ask_file_install(&self, _: &App, _: &str, _: Vec<crate::ui::Permission>) -> Option<Vec<bool>> { None }
         fn confirm(&self, _: &App, _: &str, _: &str) -> bool { false }
         fn last_tap(&self, _: &App) -> Option<Instant> { None }
         fn focus(&self, _: &App) {}

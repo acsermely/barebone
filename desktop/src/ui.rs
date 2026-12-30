@@ -1,7 +1,7 @@
 //! Native dialogs and the menu bar item. Dialog functions must run on the main thread. What both platforms share is
 //! here: the wording of the questions, the menu of the tray item and the text a site controls. `mac` and `linux` hold
 //! the dialogs themselves and the tray item.
-use crate::{local, types::{App, Declared}};
+use crate::{local, types::App};
 use std::sync::Arc;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 
@@ -49,12 +49,16 @@ pub fn action_for(id: &str) -> Option<TrayAction> {
     if let Some(app) = id.strip_prefix("uninstall:") {
         return Some(TrayAction::Uninstall(app.to_string()));
     }
+    if let Some(app) = id.strip_prefix("permissions:") {
+        return Some(TrayAction::Permissions(app.to_string()));
+    }
     match id {
         "store" => Some(TrayAction::Store),
         "install" => Some(TrayAction::Install),
         "update" => Some(TrayAction::Update),
         "quit" => Some(TrayAction::Quit),
         "quit-app" => Some(TrayAction::QuitApp),
+        "app-permissions" => Some(TrayAction::AppPermissions),
         _ => None,
     }
 }
@@ -75,55 +79,78 @@ pub fn grant_text(app: &App, summary: &str, reason: &str) -> (String, String) {
     (title, text)
 }
 
-/// The text of the install question: where the app comes from, and what it can use once installed.
-pub fn install_text(app: &App) -> String {
+/// The text of the install question: where the app comes from. The checkboxes for `permissions` go under it.
+pub fn install_text(app: &App, permissions: &[Permission]) -> String {
     let mut text = clean(&app.origin, 200);
-    text.push_str(&access_text(app));
+    text.push_str(&access_text(permissions));
     text
 }
 
-/// The text of the question for an app file: that it comes from a file that is not signed, then what it can use.
-pub fn bundle_install_text(app: &App, file: &str) -> String {
+/// The text of the question for an app file: that it comes from a file that is not signed.
+pub fn bundle_install_text(file: &str, permissions: &[Permission]) -> String {
     let mut text = format!(
         "It comes from the file “{}”. The file is not signed: install it only if you trust who sent it.",
         clean(file, 120)
     );
-    text.push_str(&access_text(app));
+    text.push_str(&access_text(permissions));
     text
 }
 
-/// What the app can use once installed, as the install questions list it.
-fn access_text(app: &App) -> String {
-    let mut text = String::new();
-    if app.capabilities.is_empty() {
-        text.push_str("\n\nIt asks for no special access.");
-    } else {
-        text.push_str("\n\nOnce installed, it can use:");
-        text.push_str(&listing(&app.capabilities));
-        let all = app.capabilities.iter().any(|c| c.id == "files.all");
-        if all {
-            // Linux has no Library or Applications folder to leave out; the rest of home is the same.
-            let left_out = if cfg!(target_os = "macos") {
-                "except Library and hidden files at its top"
-            } else {
-                "except hidden files at its top"
-            };
-            text.push_str(&format!("\n\nFiles: everything in your home folder, {left_out}."));
-        } else if app.capabilities.iter().any(|c| c.id.starts_with("files.")) {
-            text.push_str("\n\nFiles: only in a folder you choose.");
-        }
+/// What stands between an install question and its checkboxes.
+fn access_text(permissions: &[Permission]) -> String {
+    if permissions.is_empty() {
+        return "\n\nIt asks for no special access.".into();
     }
+    let mut text = String::new();
+    if permissions.iter().any(|p| p.id == "files.all") {
+        // Linux has no Library or Applications folder to leave out; the rest of home is the same.
+        let left_out = if cfg!(target_os = "macos") {
+            "except Library and hidden files at its top"
+        } else {
+            "except hidden files at its top"
+        };
+        text.push_str(&format!("\n\nAll your files: everything in your home folder, {left_out}."));
+    } else if permissions.iter().any(|p| p.id.starts_with("files.")) {
+        text.push_str("\n\nFiles: only in a folder you choose.");
+    }
+    text.push_str("\n\nChoose what it can use. You can change this later in Permissions.");
     text
 }
 
-/// One line per capability: its id, then the app's reason for it.
-pub fn listing(asked: &[Declared]) -> String {
-    asked.iter().map(|d| format!("\n• {}: {}", clean(&d.id, 64), clean(&d.reason, 300))).collect()
+/// One permission with its checkbox, in the questions of [`dialogs`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Permission {
+    pub id: String,
+    /// What it lets the app do.
+    pub summary: String,
+    /// The app's own explanation.
+    pub reason: String,
+    pub on: bool,
 }
 
+/// The title and text above the switches of an app's permissions. `folder` is the one its files permissions reach.
+pub fn permissions_text(app: &App, permissions: &[Permission], folder: Option<&std::path::Path>) -> (String, String) {
+    let mut text = clean(&app.origin, 200);
+    if permissions.is_empty() {
+        text.push_str("\n\nThis app has no permissions to change.");
+    }
+    let on = |id: &str| permissions.iter().any(|p| p.id == id && p.on);
+    if let Some(folder) = folder.filter(|_| !on("files.all") && permissions.iter().any(|p| p.id.starts_with("files."))) {
+        text.push_str(&format!("\n\nFiles: only in {}.", clean(&folder.to_string_lossy(), 200)));
+    }
+    // The page asks for these itself, through the web's own functions, and the system or the window keeps the answer.
+    if app.capabilities.iter().any(|c| ["camera", "microphone", "location"].contains(&c.id.as_str())) {
+        text.push_str(if cfg!(target_os = "macos") {
+            "\n\nThe page's own use of the camera, microphone and location: System Settings, Privacy & Security."
+        } else {
+            "\n\nThe page's own use of the camera, microphone and location is asked each time the app opens."
+        });
+    }
+    (format!("Permissions of “{}”", clean(&app.name, 80)), text)
+}
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum TrayAction { Open(String), Uninstall(String), Export(String), Store, Install, Update, QuitApp, Quit }
+pub enum TrayAction { Open(String), Permissions(String), AppPermissions, Uninstall(String), Export(String), Store, Install, Update, QuitApp, Quit }
 
 /// Where the choices of both menus go. `handler` runs on the main thread or a tray thread.
 pub fn on_action(handler: impl Fn(TrayAction) + Send + Sync + 'static) {
@@ -156,6 +183,12 @@ fn build_menu(apps: &[App], update: Option<(String, bool)>) -> Result<Menu, tray
         menu.append(&export)?;
     }
     if !apps.is_empty() {
+        let permissions = Submenu::new("Permissions", true);
+        for app in apps {
+            let label = format!("{}…", clean(&app.name, 60));
+            permissions.append(&MenuItem::with_id(format!("permissions:{}", app.id), label, true, None))?;
+        }
+        menu.append(&permissions)?;
         let uninstall = Submenu::new("Uninstall", true);
         for app in apps {
             uninstall.append(&MenuItem::with_id(
@@ -250,10 +283,26 @@ mod tests {
         assert_eq!(action_for("open:abc"), Some(TrayAction::Open("abc".into())));
         assert_eq!(action_for("uninstall:abc"), Some(TrayAction::Uninstall("abc".into())));
         assert_eq!(action_for("export:abc"), Some(TrayAction::Export("abc".into())));
+        assert_eq!(action_for("permissions:abc"), Some(TrayAction::Permissions("abc".into())));
+        assert_eq!(action_for("app-permissions"), Some(TrayAction::AppPermissions));
         assert_eq!(action_for("install"), Some(TrayAction::Install));
         assert_eq!(action_for("quit"), Some(TrayAction::Quit));
         assert_eq!(action_for("quit-app"), Some(TrayAction::QuitApp));
         assert_eq!(action_for("nope"), None);
         assert_eq!(action_for("open"), None);
+    }
+
+    #[test]
+    fn permissions_text_names_the_folder_only_while_it_is_the_limit() {
+        let app = App {
+            id: "a".into(), name: "Notes".into(), start_url: "https://a.com/".into(), scope: "https://a.com/".into(),
+            origin: "https://a.com".into(), capabilities: vec![],
+        };
+        let one = |id: &str, on| Permission { id: id.into(), summary: String::new(), reason: String::new(), on };
+        let folder = Some(std::path::Path::new("/tmp/x"));
+        let text = |all| permissions_text(&app, &[one("files.read", true), one("files.all", all)], folder).1;
+        assert!(text(false).contains("only in /tmp/x"));
+        assert!(!text(true).contains("/tmp/x"));
+        assert!(permissions_text(&app, &[], folder).1.contains("no permissions"));
     }
 }

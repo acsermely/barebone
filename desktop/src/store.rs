@@ -73,6 +73,18 @@ impl Store {
         })
     }
 
+    /// Everything decided for the app.
+    pub fn grants_of(&self, app: &str) -> BTreeMap<String, Grant> {
+        self.lock_records().value.get(app).map(|record| record.grants.clone()).unwrap_or_default()
+    }
+
+    /// Several answers in one write.
+    pub fn set_grants(&self, app: &str, changes: &[(String, Grant)]) -> Result<(), String> {
+        self.change(|records| {
+            records.entry(app.to_string()).or_default().grants.extend(changes.iter().cloned());
+        })
+    }
+
     /// Back to never decided.
     pub fn clear_grant(&self, app: &str, capability: &str) -> Result<(), String> {
         self.change(|records| {
@@ -252,6 +264,20 @@ mod tests {
         b.set_grant("app2", "files.read", Grant::Denied).unwrap();
         assert_eq!(b.grant("app1", "files.read"), Some(Grant::Granted));
         assert_eq!(a.grant("app2", "files.read"), Some(Grant::Denied));
+    }
+
+    #[test]
+    fn several_answers_keep_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path().to_path_buf()).unwrap();
+        store.set_grant("app1", "files.read", Grant::Granted).unwrap();
+        store.set_grant("app1", "alarms", Grant::Granted).unwrap();
+        store.set_grants("app1", &[("alarms".into(), Grant::Denied), ("usb".into(), Grant::Granted)]).unwrap();
+        let now = store.grants_of("app1");
+        assert_eq!(now.get("files.read"), Some(&Grant::Granted));
+        assert_eq!(now.get("alarms"), Some(&Grant::Denied));
+        assert_eq!(now.get("usb"), Some(&Grant::Granted));
+        assert!(store.grants_of("other").is_empty());
     }
 
     #[test]

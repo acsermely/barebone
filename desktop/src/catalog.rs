@@ -47,7 +47,9 @@ impl Catalog {
         let mut capabilities = BTreeMap::new();
         let mut methods = BTreeMap::new();
         for (cap_id, cap) in caps {
-            let summary = cap.get("summary").and_then(Value::as_str).unwrap_or("").to_string();
+            let summary = cap.get("summary").and_then(Value::as_str).unwrap_or("");
+            // "(special, asks later; …)" is about how Android asks.
+            let summary = summary.split(" (special").next().unwrap_or("").to_string();
             capabilities.insert(cap_id.clone(), Capability { summary });
             for name in names(cap, "methods") {
                 let spec = method_specs.get(&name).ok_or_else(|| format!("{cap_id} lists unknown method {name}"))?;
@@ -276,6 +278,7 @@ mod tests {
         assert!(c.is_known("camera"));
         assert!(!c.is_known("no.such.capability"));
         assert_eq!(c.summary("camera"), "getUserMedia camera");
+        assert_eq!(c.summary("clipboard.watch"), "Watch the clipboard while open");
         assert_eq!(c.summary("no.such.capability"), "");
     }
 
